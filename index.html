@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Fleet Grid</title>
+<style>body{background:#000;margin:0;text-align:center}canvas{width:640px;height:480px;image-rendering:pixelated;cursor:crosshair}</style>
+</head><body>
+<canvas id='c' width='320' height='240'></canvas>
+<script>
+// Fleet Grid. Theo. Five ships each, ten by ten, no cheating.
+const N=10,CS=13,OY=40,OX=[10,180];
+const SIZES=[5,4,3,3,2];
+const c=document.getElementById('c');
+const ctx=c.getContext('2d');
+let mine,theirs,turn,over,msg;
+
+function emptyGrid(){
+  return {ship:new Array(N*N).fill(-1),shot:new Array(N*N).fill(0),ships:[]};
+}
+
+// Put each ship at a random spot that touches nothing else. Retry until it fits.
+function placeFleet(){
+  const g=emptyGrid();
+  for(let s=0;s<SIZES.length;s++){
+    let ok=false;
+    while(!ok){
+      const horiz=Math.random()<0.5;
+      const x=Math.floor(Math.random()*(horiz?N-SIZES[s]+1:N));
+      const y=Math.floor(Math.random()*(horiz?N:N-SIZES[s]+1));
+      const cells=[];
+      for(let k=0;k<SIZES[s];k++){
+        cells.push(horiz?y*N+x+k:(y+k)*N+x);
+      }
+      if(cells.every(i=>g.ship[i]<0)){
+        cells.forEach(i=>g.ship[i]=g.ships.length);
+        g.ships.push({cells:cells,hits:0});
+        ok=true;
+      }
+    }
+  }
+  return g;
+}
+
+// Returns 'miss', 'hit', 'sunk', or null if that square was already shot.
+function fire(g,i){
+  if(g.shot[i])return null;
+  if(g.ship[i]<0){g.shot[i]=1;return 'miss';}
+  g.shot[i]=2;
+  const sh=g.ships[g.ship[i]];
+  sh.hits++;
+  return sh.hits===sh.cells.length?'sunk':'hit';
+}
+
+function allSunk(g){
+  return g.ships.every(s=>s.hits===s.cells.length);
+}
+
+function newGame(){
+  mine=placeFleet();
+  theirs=placeFleet();
+  turn=0;
+  over=false;
+  msg='YOUR TURN. FIRE AT THEIR GRID.';
+  draw();
+}
+
+function computerTurn(){
+  if(over)return;
+  const open=[];
+  for(let i=0;i<N*N;i++)if(!mine.shot[i])open.push(i);
+  const idx=open[Math.floor(Math.random()*open.length)];
+  const res=fire(mine,idx);
+  if(res==='miss')msg='THEY MISS.';
+  else if(res==='hit')msg='THEY HIT YOUR SHIP.';
+  else msg='THEY SANK ONE OF YOURS.';
+  if(allSunk(mine)){
+    over=true;
+    msg='THEY WIN. YOUR FLEET IS GONE.';
+    draw();
+    return;
+  }
+  turn=0;
+  msg+=' YOUR TURN.';
+  draw();
+}
+
+c.addEventListener('click',function(e){
+  if(over){newGame();return;}
+  if(turn!==0)return;
+  const r=c.getBoundingClientRect();
+  const x=(e.clientX-r.left)*320/r.width;
+  const y=(e.clientY-r.top)*240/r.height;
+  const gx=x-OX[1],gy=y-OY;
+  if(gx<0||gy<0)return;
+  const col=Math.floor(gx/CS),row=Math.floor(gy/CS);
+  if(col>=N||row>=N)return;
+  const res=fire(theirs,row*N+col);
+  if(res===null)return;
+  if(res==='miss')msg='MISS.';
+  else if(res==='hit')msg='HIT!';
+  else msg='YOU SANK ONE OF THEIRS!';
+  if(allSunk(theirs)){
+    over=true;
+    msg='YOU WIN. THEIR FLEET IS GONE.';
+    draw();
+    return;
+  }
+  turn=1;
+  draw();
+  setTimeout(computerTurn,600);
+});
+
+function drawGrid(g,ox,hide){
+  for(let i=0;i<N*N;i++){
+    const x=ox+(i%N)*CS,y=OY+Math.floor(i/N)*CS;
+    ctx.fillStyle='#024';
+    ctx.fillRect(x,y,CS-1,CS-1);
+    const sh=g.ship[i]>=0?g.ships[g.ship[i]]:null;
+    if(sh&&(!hide||sh.hits===sh.cells.length)){
+      ctx.fillStyle='#6c6';
+      ctx.fillRect(x+2,y+2,CS-5,CS-5);
+    }
+    if(g.shot[i]===1){
+      ctx.fillStyle='#ddd';
+      ctx.fillRect(x+5,y+5,3,3);
+    }
+    if(g.shot[i]===2){
+      ctx.fillStyle='#f33';
+      ctx.fillRect(x+2,y+2,CS-5,CS-5);
+    }
+  }
+}
+
+function draw(){
+  ctx.fillStyle='#000';
+  ctx.fillRect(0,0,320,240);
+  ctx.fillStyle='#3f3';
+  ctx.font='12px monospace';
+  ctx.fillText('FLEET GRID',10,16);
+  ctx.font='9px monospace';
+  ctx.fillText('YOU',OX[0],34);
+  ctx.fillText('THEM',OX[1],34);
+  drawGrid(mine,OX[0],false);
+  drawGrid(theirs,OX[1],true);
+  ctx.fillStyle='#3f3';
+  ctx.fillText(msg,10,200);
+  ctx.fillText(over?'CLICK TO PLAY AGAIN.':'CLICK THEIR GRID TO FIRE.',10,220);
+}
+
+newGame();
+</script>
+</body></html>
